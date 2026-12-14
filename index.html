@@ -286,7 +286,7 @@ const MARC = (() => {
       const all = (db.allomas || []).filter(x => x.atvetel_id === a.id).sort((x, y) => x.sorrend - y.sorrend)
         .map(x => [x.hely_id && db.ent.get(x.hely_id)?.nev, x.kozvetito_id && db.ent.get(x.kozvetito_id)?.nev, x.datum_edtf].filter(Boolean).join(', ')).filter(Boolean);
       const fe = a.forras_entitas_id ? db.ent.get(a.forras_entitas_id) : null;
-      const n = [a.utvonal_tipus && `Útvonal: ${a.utvonal_tipus}`, all.length && `Állomások: ${all.join(' → ')}`, a.forras_datum_edtf && `A forrás dátuma: ${a.forras_datum_edtf}`, a.kozvetito_id && `Közvetítő: ${db.ent.get(a.kozvetito_id)?.nev}`, a.kozvetito_leiras && `Közvetítő: ${a.kozvetito_leiras}`, a.erveles && `Indoklás: ${a.erveles}`, a.bizonyossag && `Bizonyosság: ${a.bizonyossag}`, a.kapcsolat_sulya && `Kapcsolat súlya: ${a.kapcsolat_sulya}`].filter(Boolean).join('. ');
+      const n = [a.utvonal_tipus && `Útvonal: ${a.utvonal_tipus}`, all.length && `Állomások: ${all.join(' → ')}`, a.forras_datum_edtf && `A forrás dátuma: ${a.forras_datum_edtf}`, a.kozvetito_id && `Közvetítő: ${db.ent.get(a.kozvetito_id)?.nev}`, a.kozvetito_leiras && `Közvetítő: ${a.kozvetito_leiras}`, a.erveles && `Indoklás: ${a.erveles}`, a.forras_statusz && `A forrás státusza: ${a.forras_statusz}`, a.forras_jeloles && `Jelölés: ${a.forras_jeloles}`, (a.ertelmezes || a.bizonyossag) && `Értelmezés: ${a.ertelmezes || a.bizonyossag}${a.vagylagos_csoport ? ` (${a.vagylagos_csoport}. vagylagos csoport)` : ''}`].filter(Boolean).join('. ');
       df('534', ' ', ' ', [['p', a.atvetel_tipus ? `Átvétel (${a.atvetel_tipus}):` : 'Átvétel:'], ['a', !ft && fe ? fe.nev : null], ['t', ft ? ft.cim : clean(a.forras_leiras)], ['n', n || null]]);
       if (ft) df('787', '0', '8', [['i', `Átvétel forrása (${a.atvetel_tipus || 'típus nincs megadva'})`], ['t', ft.cim], ['w', ft.sorszam]]);
     }
@@ -686,7 +686,7 @@ const TBLOKK = [
     { k: 'sokszorositasi_technika', l: 'Sokszorosítási technika', t: 'kod', lista: 'sokszorositasi_technika' }] },
   { id: 'koz', cim: 'KÖZREMŰKÖDŐK', t: 'koz' },
   { id: 'targy', cim: 'TÁRGY', t: 'targy' },
-  { id: 'atv', cim: 'ÁTVÉTEL', t: 'atv' },
+  { id: 'atv', cim: 'FORRÁSOK (ÁTVÉTEL)', t: 'atv' },
   { id: 'pld', cim: 'PÉLDÁNY', t: 'pld' },
   { id: 'dig', cim: 'DIGITÁLIS', t: 'dig' },
   { id: 'app', cim: 'APPARÁTUS', mezok: [
@@ -1168,6 +1168,11 @@ function blokkAtv(F) {
         h('button', { class: 'btn sm ghost', title: 'Állomás törlése', onclick: () => { a.allomasok.splice(j, 1); S.dirty = true; drawTetelForm(); } }, '✕'))),
       h('button', { class: 'btn sm', onclick: () => { a.allomasok.push({ bizonyossag: 'biztos' }); S.dirty = true; drawTetelForm(); } }, '+ Állomás'));
     wrap.append(repSor('1fr 1fr 1fr', [
+      h('div', { class: 'f', style: 'grid-column:1/-1;font-weight:600' }, `Forrás ${i + 1}`),
+      fld('Forrás státusza', sel(a, 'forras_statusz', 'forras_statusz'), 'Alapforrás: a szöveg eredeti közlése. Közvetítő forrás: közbülső közlés, amelyen át a szöveg eljutott. Egy tételnek lehet több alapforrása és több közvetítő forrása is.'),
+      fld('Bibliográfiai jelölés', sel(a, 'forras_jeloles', 'forras_jeloles'), 'Megjelöli-e a közlés ezt a forrást: jelölt / részben jelölt / jelöletlen.'),
+      fld('Értelmezés', sel(a, 'ertelmezes', 'ertelmezes'), 'Biztos / feltételezhető / vagylagos. Vagylagosnál add meg a csoportot is: az egymás alternatíváit jelentő források azonos számot kapnak.'),
+      fld('Vagylagos csoport', h('input', { type: 'number', min: 1, max: 20, value: a.vagylagos_csoport ?? '', oninput: e => { a.vagylagos_csoport = e.target.value ? +e.target.value : null; S.dirty = true; } }), 'Csak vagylagos forrásoknál: pl. „KS003 vagy KS017” → mindkettő 1.'),
       fld('Átvétel típusa', sel(a, 'atvetel_tipus', 'atvetel_tipus')),
       fld('Forrás (hírügynökség, lap, kiadó, mű)', entPicker({ value: a.forras_entitas_id, tipusok: ['testulet', 'mu', 'szemely'], placeholder: 'pl. DPA, Tygodnik Mazowsze…', onChange: id => { a.forras_entitas_id = id; S.dirty = true; } }), 'A forrás mint entitás – így a hálóban egy pontként jelenik meg, akárhány tétel veszi át.'),
       fld('Forrás tétel (ha fel van véve)', forrasSel, 'Ha maga a forráskiadvány is szerepel az adatbázisban, itt kösd hozzá: a MARC-ban 787-es kapcsolat lesz belőle.'),
@@ -1176,13 +1181,11 @@ function blokkAtv(F) {
       fld('Útvonal', sel(a, 'utvonal_tipus', 'utvonal_tipus')),
       fld('Közvetítő (entitás)', entPicker({ value: a.kozvetito_id, tipusok: ['szemely', 'testulet'], onChange: id => { a.kozvetito_id = id; S.dirty = true; } })),
       fld('Közvetítő (szövegesen)', txt(a, 'kozvetito_leiras')),
-      fld('Bizonyosság', sel(a, 'bizonyossag', 'bizonyossag')),
-      fld('Kapcsolat súlya', sel(a, 'kapcsolat_sulya', 'kapcsolat_sulya'), 'biztos – közvetlen / biztos – közvetett / jelöletlen – bizonytalan. A Hálóban ettől függ a vonal vastagsága.'),
       h('div', { class: 'f', style: 'grid-column:1/-1' }, h('label', {}, 'Érvelés / indoklás'), txt(a, 'erveles')),
       allW
     ], () => { F.atv.splice(i, 1); S.dirty = true; drawTetelForm(); }));
   });
-  wrap.append(h('button', { class: 'btn sm', onclick: () => { F.atv.push({ allomasok: [] }); S.dirty = true; drawTetelForm(); } }, '+ Átvétel'));
+  wrap.append(h('button', { class: 'btn sm', onclick: () => { F.atv.push({ allomasok: [] }); S.dirty = true; drawTetelForm(); } }, '+ Forrás'));
   return [wrap];
 }
 function blokkPld(F) {
@@ -1218,7 +1221,7 @@ async function mentTetel(kovetkezo = false) {
     szd_tetel: tisztit(t, TETEL_OSZLOPOK),
     szd_kozremukodes: F.koz.map(k => tisztit(k, ['id', 'entitas_id', 'szerep', 'sorrend', 'nev_a_forrasban', 'kikovetkeztetett', 'bizonyossag', 'megjegyzes'])),
     szd_targy: F.targy.map(k => tisztit(k, ['id', 'entitas_id', 'tipus', 'emlitesek', 'sorrend', 'megjegyzes'])),
-    szd_atvetel: F.atv.map(k => ({ ...tisztit(k, ['id', 'atvetel_tipus', 'forras_tetel_id', 'forras_entitas_id', 'forras_leiras', 'forras_datum_edtf', 'forras_datum_kezdet', 'forras_datum_veg', 'kozvetito_id', 'kozvetito_leiras', 'utvonal_tipus', 'erveles', 'bizonyossag', 'kapcsolat_sulya']),
+    szd_atvetel: F.atv.map(k => ({ ...tisztit(k, ['id', 'atvetel_tipus', 'forras_tetel_id', 'forras_entitas_id', 'forras_leiras', 'forras_datum_edtf', 'forras_datum_kezdet', 'forras_datum_veg', 'kozvetito_id', 'kozvetito_leiras', 'utvonal_tipus', 'erveles', 'forras_statusz', 'forras_jeloles', 'ertelmezes', 'vagylagos_csoport']),
       allomasok: (k.allomasok || []).filter(x => x.hely_id || x.kozvetito_id || x.megjegyzes).map((x, i) => ({ ...tisztit(x, ['id', 'hely_id', 'kozvetito_id', 'datum_edtf', 'datum_kezdet', 'datum_veg', 'bizonyossag', 'megjegyzes']), sorrend: i + 1 })) })),
     szd_peldany: F.pld.map(k => tisztit(k, ['id', 'orzo_id', 'jelzet', 'allapot', 'bejegyzesek', 'megjegyzes'])),
     szd_digitalis: F.dig.map(k => tisztit(k, ['id', 'uri', 'tipus', 'jogallas', 'megjegyzes']))
@@ -1630,7 +1633,13 @@ function grafEpit(db, o) {
     return id;
   };
   const xNode = txt => { const id = 'x' + txt; if (!N.has(id)) N.set(id, { id, label: txt.length > 40 ? txt.slice(0, 38) + '…' : txt, tipus: 'szoveg', kat: 'szoveg', teljes: txt }); return id; };
-  const kSuly = k => { const r = k && db.szotar?.kapcsolat_sulya?.[k]; return r ? Math.max(1, 4 - (r.sorrend || 3)) : undefined; };
+  // élsúly a forrás tulajdonságaiból: jelölt, biztos alapforrás = 3; feltételezhető / vagylagos / jelöletlen = 1; egyéb kitöltött = 2
+  const kSuly = a => {
+    if (!a.forras_statusz && !a.forras_jeloles && !a.ertelmezes) return undefined;
+    if (a.ertelmezes === 'feltételezhető' || a.ertelmezes === 'vagylagos' || a.forras_jeloles === 'jelöletlen') return 1;
+    if (a.forras_statusz === 'alapforrás' && a.ertelmezes === 'biztos' && a.forras_jeloles === 'jelölt') return 3;
+    return 2;
+  };
   const el = (s, t, label, biz, extra = {}) => { if (!s || !t || s === t) return; if (!o.bizonytalan && !biztos(biz)) return; E.push({ id: 'k' + E.length, source: s, target: t, label: label || '', biz: biztos(biz) ? 'biztos' : 'bizonytalan', ...extra }); };
 
   if (o.mod === 'terjedes') {
@@ -1640,7 +1649,7 @@ function grafEpit(db, o) {
       let forras = a.forras_tetel_id && db.tetel.get(a.forras_tetel_id) ? tNode(db.tetel.get(a.forras_tetel_id)) : a.forras_entitas_id ? eNode(a.forras_entitas_id) : (a.forras_leiras && o.szovegesForras ? xNode(a.forras_leiras) : null);
       if (!forras) continue;
       const lanc = [forras, ...(db.allomas || []).filter(x => x.atvetel_id === a.id).sort((x, y) => x.sorrend - y.sorrend).map(x => x.kozvetito_id ? eNode(x.kozvetito_id) : null).filter(Boolean), cel];
-      for (let i = 0; i < lanc.length - 1; i++) el(lanc[i], lanc[i + 1], a.atvetel_tipus, a.bizonyossag, { ut: a.utvonal_tipus || 'ismeretlen', ks: a.kapcsolat_sulya || '', suly: kSuly(a.kapcsolat_sulya) });
+      for (let i = 0; i < lanc.length - 1; i++) el(lanc[i], lanc[i + 1], a.atvetel_tipus, a.ertelmezes, { ut: a.utvonal_tipus || 'ismeretlen', st: a.forras_statusz || '', jel: a.forras_jeloles || '', ert: a.ertelmezes || '', suly: kSuly(a) });
     }
     if (o.muvek) for (const t of db.tetel.values()) if (t.mu_id && tetelOk(t)) el(eNode(t.mu_id), tNode(t), 'kiadása', 'biztos', { mu: 1 });
   } else if (o.mod === 'szereplok') {
@@ -1708,7 +1717,7 @@ async function viewHalo(app) {
     h('button', { class: 'btn sm', onclick: () => exportGraf('gexf') }, 'GEXF (Gephi)'), h('button', { class: 'btn sm', onclick: () => exportGraf('graphml') }, 'GraphML'),
     h('button', { class: 'btn sm', onclick: () => exportGraf('csv') }, 'CSV (NodeGoat)'));
   side.append(vezerlok(db, () => rajzol(), [h('div', { class: 'sub' }, 'Háló típusa'), mod, opcW]), stat, exp, info,
-    h('div', { class: 'sub', style: 'padding:0 10px 10px' }, 'Pontméret: kapcsolatok száma. Vonalvastagság: a kapcsolat súlya (szövegterjedésnél: biztos – közvetlen a legvastagabb), illetve az említések száma. Szaggatott vonal: bizonytalan kapcsolat. Színek: kék = személy / lap, zöld = testület / kötet, barna = cikk, lila = mű.'));
+    h('div', { class: 'sub', style: 'padding:0 10px 10px' }, 'Pontméret: kapcsolatok száma. Vonalvastagság: szövegterjedésnél a forrás súlya (jelölt, biztos alapforrás a legvastagabb), egyébként az említések száma. Szaggatott vonal: feltételezhető vagy vagylagos kapcsolat. Színek: kék = személy / lap, zöld = testület / kötet, barna = cikk, lila = mű.'));
   let G = null, cy = null;
   const rajzol = () => {
     G = grafEpit(db, o);
@@ -1746,17 +1755,17 @@ async function viewHalo(app) {
     const nap = new Date().toISOString().slice(0, 10), nev = `szamizdat_halo_${o.mod}_${nap}`;
     const X = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     if (forma === 'gexf') {
-      letolt(nev + '.gexf', `<?xml version="1.0" encoding="UTF-8"?>\n<gexf xmlns="http://gexf.net/1.3" version="1.3">\n<graph defaultedgetype="${o.mod === 'terjedes' ? 'directed' : 'undirected'}">\n<attributes class="node"><attribute id="0" title="tipus" type="string"/><attribute id="1" title="kategoria" type="string"/></attributes>\n<attributes class="edge"><attribute id="0" title="bizonyossag" type="string"/><attribute id="1" title="utvonal" type="string"/><attribute id="2" title="kapcsolat_sulya" type="string"/></attributes>\n<nodes>\n` +
+      letolt(nev + '.gexf', `<?xml version="1.0" encoding="UTF-8"?>\n<gexf xmlns="http://gexf.net/1.3" version="1.3">\n<graph defaultedgetype="${o.mod === 'terjedes' ? 'directed' : 'undirected'}">\n<attributes class="node"><attribute id="0" title="tipus" type="string"/><attribute id="1" title="kategoria" type="string"/></attributes>\n<attributes class="edge"><attribute id="0" title="bizonyossag" type="string"/><attribute id="1" title="utvonal" type="string"/><attribute id="2" title="forras_statusz" type="string"/><attribute id="3" title="forras_jeloles" type="string"/><attribute id="4" title="ertelmezes" type="string"/></attributes>\n<nodes>\n` +
         G.nodes.map(n => `<node id="${X(n.id)}" label="${X(n.teljes || n.label)}"><attvalues><attvalue for="0" value="${X(n.tipus)}"/><attvalue for="1" value="${X(n.kat)}"/></attvalues></node>`).join('\n') +
-        `\n</nodes>\n<edges>\n` + G.edges.map(e => `<edge id="${X(e.id)}" source="${X(e.source)}" target="${X(e.target)}" label="${X(e.label)}"${e.suly ? ` weight="${e.suly}"` : ''}><attvalues><attvalue for="0" value="${X(e.biz)}"/><attvalue for="1" value="${X(e.ut || '')}"/><attvalue for="2" value="${X(e.ks || '')}"/></attvalues></edge>`).join('\n') + `\n</edges>\n</graph>\n</gexf>\n`, 'application/xml');
+        `\n</nodes>\n<edges>\n` + G.edges.map(e => `<edge id="${X(e.id)}" source="${X(e.source)}" target="${X(e.target)}" label="${X(e.label)}"${e.suly ? ` weight="${e.suly}"` : ''}><attvalues><attvalue for="0" value="${X(e.biz)}"/><attvalue for="1" value="${X(e.ut || '')}"/><attvalue for="2" value="${X(e.st || '')}"/><attvalue for="3" value="${X(e.jel || '')}"/><attvalue for="4" value="${X(e.ert || '')}"/></attvalues></edge>`).join('\n') + `\n</edges>\n</graph>\n</gexf>\n`, 'application/xml');
     } else if (forma === 'graphml') {
-      letolt(nev + '.graphml', `<?xml version="1.0" encoding="UTF-8"?>\n<graphml xmlns="http://graphml.graphdrawing.org/xmlns">\n<key id="label" for="node" attr.name="label" attr.type="string"/><key id="tipus" for="node" attr.name="tipus" attr.type="string"/><key id="elabel" for="edge" attr.name="label" attr.type="string"/><key id="biz" for="edge" attr.name="bizonyossag" attr.type="string"/><key id="ks" for="edge" attr.name="kapcsolat_sulya" attr.type="string"/><key id="w" for="edge" attr.name="weight" attr.type="double"/>\n<graph edgedefault="${o.mod === 'terjedes' ? 'directed' : 'undirected'}">\n` +
+      letolt(nev + '.graphml', `<?xml version="1.0" encoding="UTF-8"?>\n<graphml xmlns="http://graphml.graphdrawing.org/xmlns">\n<key id="label" for="node" attr.name="label" attr.type="string"/><key id="tipus" for="node" attr.name="tipus" attr.type="string"/><key id="elabel" for="edge" attr.name="label" attr.type="string"/><key id="biz" for="edge" attr.name="bizonyossag" attr.type="string"/><key id="st" for="edge" attr.name="forras_statusz" attr.type="string"/><key id="jel" for="edge" attr.name="forras_jeloles" attr.type="string"/><key id="ert" for="edge" attr.name="ertelmezes" attr.type="string"/><key id="w" for="edge" attr.name="weight" attr.type="double"/>\n<graph edgedefault="${o.mod === 'terjedes' ? 'directed' : 'undirected'}">\n` +
         G.nodes.map(n => `<node id="${X(n.id)}"><data key="label">${X(n.teljes || n.label)}</data><data key="tipus">${X(n.tipus)}</data></node>`).join('\n') + '\n' +
-        G.edges.map(e => `<edge source="${X(e.source)}" target="${X(e.target)}"><data key="elabel">${X(e.label)}</data><data key="biz">${X(e.biz)}</data>${e.ks ? `<data key="ks">${X(e.ks)}</data>` : ''}${e.suly ? `<data key="w">${e.suly}</data>` : ''}</edge>`).join('\n') + `\n</graph>\n</graphml>\n`, 'application/xml');
+        G.edges.map(e => `<edge source="${X(e.source)}" target="${X(e.target)}"><data key="elabel">${X(e.label)}</data><data key="biz">${X(e.biz)}</data>${e.st ? `<data key="st">${X(e.st)}</data>` : ''}${e.jel ? `<data key="jel">${X(e.jel)}</data>` : ''}${e.ert ? `<data key="ert">${X(e.ert)}</data>` : ''}${e.suly ? `<data key="w">${e.suly}</data>` : ''}</edge>`).join('\n') + `\n</graph>\n</graphml>\n`, 'application/xml');
     } else {
       const q = v => { v = v == null ? '' : String(v); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
       letolt(nev + '_pontok.csv', '﻿' + [['id', 'label', 'tipus', 'kategoria', 'kapcsolatok'], ...G.nodes.map(n => [n.id, n.teljes || n.label, n.tipus, n.kat, n.fok])].map(r => r.map(q).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
-      setTimeout(() => letolt(nev + '_elek.csv', '﻿' + [['source', 'target', 'label', 'bizonyossag', 'utvonal', 'kapcsolat_sulya', 'suly'], ...G.edges.map(e => [e.source, e.target, e.label, e.biz, e.ut || '', e.ks || '', e.suly ?? ''])].map(r => r.map(q).join(';')).join('\r\n'), 'text/csv;charset=utf-8'), 400);
+      setTimeout(() => letolt(nev + '_elek.csv', '﻿' + [['source', 'target', 'label', 'bizonyossag', 'utvonal', 'forras_statusz', 'forras_jeloles', 'ertelmezes', 'suly'], ...G.edges.map(e => [e.source, e.target, e.label, e.biz, e.ut || '', e.st || '', e.jel || '', e.ert || '', e.suly ?? ''])].map(r => r.map(q).join(';')).join('\r\n'), 'text/csv;charset=utf-8'), 400);
     }
   };
   rajzol();
@@ -1805,7 +1814,7 @@ async function viewTerkep(app) {
     let rajzolt = 0; const nemRajzolt = [], forrasHelyNelkul = new Map();
     if (o.reteg_ut) for (const a of db.atv) {
       const t = db.tetel.get(a.tetel_id); if (!t || !tetelOk(t)) continue;
-      if (!o.bizonytalan && !biztos(a.bizonyossag)) continue;
+      if (!o.bizonytalan && !biztos(a.ertelmezes)) continue;
       const pts = [];
       const ft = a.forras_tetel_id ? db.tetel.get(a.forras_tetel_id) : null;
       const fh = ft ? tetelHely(ft) : a.forras_entitas_id ? entHely(a.forras_entitas_id) : null;
@@ -1820,7 +1829,7 @@ async function viewTerkep(app) {
       if (egyedi.length < 2) { nemRajzolt.push(a); continue; }
       rajzolt++; pontok.push(...egyedi);
       const szin = UT_SZIN[a.utvonal_tipus] || '#888';
-      L.polyline(egyedi, { color: szin, weight: 2.5, opacity: biztos(a.bizonyossag) ? 0.85 : 0.5, dashArray: biztos(a.bizonyossag) ? null : '6 6' }).addTo(reteg)
+      L.polyline(egyedi, { color: szin, weight: 2.5, opacity: biztos(a.ertelmezes) ? 0.85 : 0.5, dashArray: biztos(a.ertelmezes) ? null : '6 6' }).addTo(reteg)
         .bindPopup(`<b>${esc(t.sorszam)} · ${esc(t.cim || '')}</b><br>${esc(a.atvetel_tipus || 'átvétel')}: ${esc(a.forras_leiras || db.ent.get(a.forras_entitas_id)?.nev || '')}<br>útvonal: ${esc(a.utvonal_tipus || '?')}`);
       egyedi.forEach((p, i) => L.circleMarker(p, { radius: 3, color: szin, fillOpacity: 1 }).addTo(reteg));
     }
@@ -1859,7 +1868,7 @@ const MARC_TABLA = [
   ['340, 365', 'Sokszorosítási technika ($d); ár.'],
   ['500, 506, 520', 'Rovat, külső forrásból megállapított közreműködők, megjegyzés; hozzáférés; tartalmi kivonat.'],
   ['130 / 240', 'A mű (egységesített cím), ha a tétel egy több kiadásban is létező szöveg kiadása; $1 Wikidata-URI.'],
-  ['534, 787', 'Átvétel: típus ($p), forrás neve ($a) és megjelölése ($t), útvonal, állomások, a forrás dátuma, indoklás, kapcsolat súlya ($n). Ha a forráskiadvány is szerepel az adatbázisban, 787-es kapcsolat is készül.'],
+  ['534, 787', 'Átvétel: típus ($p), forrás neve ($a) és megjelölése ($t), útvonal, állomások, a forrás dátuma, indoklás, a forrás státusza, jelölése és értelmezése ($n). Minden forrás külön 534-es mezőt kap. Ha a forráskiadvány is szerepel az adatbázisban, 787-es kapcsolat is készül.'],
   ['600 / 610 / 650 / 651 / 647', 'Említett személyek (600), testületek (610), fogalmak (650), helyek (651), események (647); $2 local, $1 Wikidata-URI.'],
   ['655', 'Műfaj.'],
   ['773', 'A gazdadokumentum (periodika vagy kötet): cím, kiadási adatok, szám és oldal ($g), a gazdarekord azonosítója ($w).'],
@@ -1897,6 +1906,7 @@ function viewSugo(app) {
         ['kötet', 'Önálló kiadvány: könyv, brosúra, röplap', 'm', 'nincs (vagy gyűjtemény)'],
         ['gyűjt.', 'Gyűjtemény / sorozat', 'c', 'nincs']]),
       p(b('Státusz'), ': hivatalos, szamizdat vagy független kiadvány. A besorolás a kutató döntése; az értékek magyarázata a Szótárak fülön (statusz lista) olvasható és bővíthető.'),
+      p(b('Önálló kiadvány bontása'), ': a cikk szintű tétel szülője periodikaszám mellett önálló kiadvány (kötet) is lehet. Így egy dokumentumgyűjtemény vagy kronológia fejezetei, közölt dokumentumai külön tételként, saját forrásokkal írhatók le (pl. ÁRAMLAT-1986-1 → KRON-1986-1…5). Az Excelben ilyenkor a „gazda_folyoirat” oszlopba a kötet sorszáma kerül.'),
       p('Öröklés: a kiadót, a kiadás helyét, az országot, a dátumot, az árat, a sokszorosítási technikát és a státuszt elég a számnál (vagy a lapnál) megadni, a cikk örökli. A Részleteknél az üres mező alatt látszik, honnan jön az örökölt érték.')),
     resz('datum', 'Dátumok',
       p('A ', b('Megjelenés ideje'), ' mezőbe gépi (EDTF, ISO 8601-2) alakban írd a dátumot. A felület kiszámolja belőle a legkorábbi és legkésőbbi lehetséges napot, ez kell a kereséshez és az időbeli szűréshez.'),
@@ -1926,8 +1936,11 @@ function viewSugo(app) {
         [b('Forrás'), ': honnan vette át a tétel a szöveget. Ha lehet, entitásként (hírügynökség, lap, kiadó – pl. DPA, Tygodnik Mazowsze), dátummal; ha a forráskiadvány maga is fel van véve, „Forrás tétel”-ként. A pontos megjelölés (szám, oldal) szövegesen mellé írható.'],
         [b('Útvonal-állomások'), ': a szöveg útja a forrástól a tételig, sorrendben – hely és/vagy közvetítő (pl. München, Ujváry „GRIFF” Verlag), dátummal és bizonyossággal. Ebből rajzolhatók ki az ívek a térképen.'],
         [b('Útvonal típusa'), ': közvetlen, nyugati kitérő, harmadik ország, ismeretlen (Kind-Kovács 2014 a tamizdat „nyugati kitérőjéről”).'],
-        [b('Kapcsolat súlya'), ': biztos – közvetlen, biztos – közvetett, jelöletlen – bizonytalan. A Hálóban a vonal vastagsága ettől függ (3 / 2 / 1), és a GEXF-, GraphML- és CSV-exportba is bekerül élsúlyként. A besorolás a kutató döntése.']),
-      p('Bizonytalan átvételnél állítsd a bizonyosságot „valószínű” vagy „feltételezett” értékre – a vizualizáció ezt halványabb, szaggatott vonallal fogja jelölni (Drucker 2011).')),
+        [b('Több forrás'), ': egy tételhez tetszőleges számú forrás rendelhető (Forrás 1, Forrás 2 …, a „+ Forrás” gombbal). Lehet csak alapforrás, két alapforrás, két közvetítő forrás vagy alapforrás és közvetítő forrás együtt. Minden forrásnak saját átvételtípusa, útvonala, közvetítője és indoklása van.'],
+        [b('A forrás státusza'), ': alapforrás (a szöveg eredeti közlése) / közvetítő forrás (közbülső közlés) / nem megállapítható.'],
+        [b('Bibliográfiai jelölés'), ': jelölt / részben jelölt / jelöletlen – megnevezi-e a közlés ezt a forrást.'],
+        [b('Értelmezés'), ': biztos / feltételezhető / vagylagos. Vagylagos forrásoknál a „vagylagos csoport” szám mutatja, melyek alternatívái egymásnak (pl. „KS003 vagy KS017” → mindkettő 1).']),
+      p('A Hálóban a vonal vastagsága ezekből számolódik: jelölt, biztos alapforrás = 3; feltételezhető, vagylagos vagy jelöletlen kapcsolat = 1; minden más kitöltött eset = 2. A feltételezhető és a vagylagos kapcsolatot a háló és a térkép halványabb, szaggatott vonallal jelöli (Drucker 2011). Az élsúly a GEXF-, GraphML- és CSV-exportba is bekerül.')),
     resz('viz', 'Háló és térkép',
       p(b('Háló'), ' fül – négyféle kapcsolatháló: ', b('szövegterjedés'), ' (forrás → [közvetítők] → tétel, valamint mű → kiadásai), ', b('szereplők'), ' (ki írta, fordította, szerkesztette), ', b('említett személyek'), ' és ', b('kulcsszavak'), '. A „lap / kötet szintre összevonva” beállítás a cikkek helyett a lapokat mutatja – így látszik, melyik lap honnan merít. Pontra kattintva a kapcsolatai és a „Megnyitás” gomb jelenik meg.'),
       p('Exportálható ', b('GEXF'), ' (Gephi), ', b('GraphML'), ' és ', b('CSV'), ' (pontok + élek, pl. NodeGoatba) formában – a mélyebb elemzéshez (centralitás, közvetítő szerepek) ezek a megszokott eszközök.'),
@@ -1978,7 +1991,7 @@ function csvExport(db, ts) {
     return [t.sorszam, t.biblio_szint, e('statusz'), g?.cim, sz?.biblio_szint === 'b' ? sz.evfolyam_szam : '', t.cim, t.alcim, t.rovat, e('kiado_atirt'), e('kiadas_helye_atirt'), e('datum_atirt'), e('datum_edtf'), e('datum_kezdet'), e('datum_veg'), t.oldal_pozicio, t.terjedelem_oldal, t.nyelv, t.kozvetito_nyelv, t.eredeti_nyelv, t.mufaj, e('tartalom_tipus'), e('sokszorositasi_technika'), e('ar'),
       nevek(t, k => k.szerep === 'aut'), nevek(t, k => k.szerep === 'trl'), nevek(t, k => k.szerep === 'edt'), db.koz.filter(k => k.tetel_id === t.id && !['aut', 'trl', 'edt', 'pbl'].includes(k.szerep)).map(k => `${k.szerep}: ${db.ent.get(k.entitas_id)?.nev}`).join('; '),
       nevek(t, k => k.szerep === 'pbl'), t.tartalmi_kivonat, targy(t, 'kulcsszo'), targy(t, 'emlitett'),
-      db.atv.filter(a => a.tetel_id === t.id).map(a => [a.atvetel_tipus, a.forras_leiras].filter(Boolean).join(': ') + (a.kapcsolat_sulya ? ` (${a.kapcsolat_sulya})` : '')).join(' | '),
+      db.atv.filter(a => a.tetel_id === t.id).map(a => [a.atvetel_tipus, a.forras_leiras].filter(Boolean).join(': ') + ([a.forras_statusz, a.forras_jeloles, a.ertelmezes].some(Boolean) ? ` (${[a.forras_statusz, a.forras_jeloles, a.ertelmezes].filter(Boolean).join(', ')})` : '')).join(' | '),
       db.pld.filter(p => p.tetel_id === t.id).map(p => [db.ent.get(p.orzo_id)?.nev, p.jelzet].filter(Boolean).join(' ')).join(' | '),
       t.bizonyossag, t.forras_hivatkozas, t.hozzaferes, t.ellenorizve ? 'igen' : 'nem'];
   };
