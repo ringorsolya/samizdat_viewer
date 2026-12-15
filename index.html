@@ -135,6 +135,7 @@ table.t th{color:var(--muted);font-weight:600;font-size:12px}
 .wdres .d .s{font-size:12px;color:var(--muted)}
 .diff{font-family:var(--mono);font-size:11px;color:var(--muted)}
 .kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line2);border-radius:3px;padding:0 4px}
+input.hibas{outline:2px solid #c0392b}
 </style>
 </head>
 <body>
@@ -1154,10 +1155,22 @@ function blokkAtv(F) {
   const wrap = h('div', { class: 'rep' });
   F.atv.forEach((a, i) => {
     a.allomasok ||= [];
-    const forrasSel = h('select', { onchange: e => { a.forras_tetel_id = e.target.value ? +e.target.value : null; S.dirty = true; } },
-      h('option', { value: '' }, '— nincs tételként felvéve —'),
-      ...[...S.tetel.values()].filter(x => x.id !== F.t.id).sort((x, y) => x.sorszam.localeCompare(y.sorszam, 'hu', { numeric: true }))
-        .map(x => h('option', { value: x.id, selected: x.id === a.forras_tetel_id }, `${x.sorszam} · ${tetelCimke(x)}`)));
+    // kereshető tételválasztó: sorszám vagy cím beírásával (periodika, szám, kötet, cikk egyaránt)
+    const SZINT_NEV = { s: 'periodika', b: 'szám', m: 'kötet', a: 'cikk', c: 'gyűjtemény' };
+    const tCimke = x => `${x.sorszam} · ${tetelCimke(x)} (${SZINT_NEV[x.biblio_szint] || x.biblio_szint})`;
+    const tLista = [...S.tetel.values()].filter(x => x.id !== F.t.id)
+      .sort((x, y) => x.sorszam.localeCompare(y.sorszam, 'hu', { numeric: true }));
+    const dlId = 'forrastetel-' + i;
+    const forrasInp = h('input', { type: 'text', list: dlId, placeholder: 'Sorszám vagy cím, pl. TM, Tygodnik…',
+      value: a.forras_tetel_id && S.tetel.get(a.forras_tetel_id) ? tCimke(S.tetel.get(a.forras_tetel_id)) : '',
+      onchange: e => {
+        const v = e.target.value.trim();
+        if (!v) { a.forras_tetel_id = null; S.dirty = true; return; }
+        const x = tLista.find(y => tCimke(y) === v) || tLista.find(y => y.sorszam === v);
+        if (x) { a.forras_tetel_id = x.id; e.target.value = tCimke(x); S.dirty = true; e.target.classList.remove('hibas'); }
+        else { e.target.classList.add('hibas'); toast('Nincs ilyen tétel – válassz a listából.', true); }
+      } });
+    const forrasSel = h('span', {}, forrasInp, h('datalist', { id: dlId }, ...tLista.map(x => h('option', { value: tCimke(x) }))));
     const allW = h('div', { style: 'grid-column:1/-1' }, h('div', { class: 'sub', style: 'margin:4px 0' }, 'Útvonal állomásai (honnan hová jutott a szöveg) – a térképhez'),
       ...a.allomasok.map((x, j) => h('div', { class: 'reprow', style: 'grid-template-columns:24px 1.4fr 1.4fr 1fr 1fr 1.2fr auto;background:var(--panel)' },
         h('span', { class: 'muted' }, (j + 1) + '.'),
@@ -1175,8 +1188,8 @@ function blokkAtv(F) {
       fld('Értelmezés', sel(a, 'ertelmezes', 'ertelmezes'), 'Biztos / feltételezhető / vagylagos. Vagylagosnál add meg a csoportot is: az egymás alternatíváit jelentő források azonos számot kapnak.'),
       fld('Vagylagos csoport', h('input', { type: 'number', min: 1, max: 20, value: a.vagylagos_csoport ?? '', oninput: e => { a.vagylagos_csoport = e.target.value ? +e.target.value : null; S.dirty = true; } }), 'Csak vagylagos forrásoknál: pl. „KS003 vagy KS017” → mindkettő 1.'),
       fld('Átvétel típusa', sel(a, 'atvetel_tipus', 'atvetel_tipus')),
-      fld('Forrás (hírügynökség, lap, kiadó, mű)', entPicker({ value: a.forras_entitas_id, tipusok: ['testulet', 'mu', 'szemely'], placeholder: 'pl. DPA, Tygodnik Mazowsze…', onChange: id => { a.forras_entitas_id = id; S.dirty = true; } }), 'A forrás mint entitás – így a hálóban egy pontként jelenik meg, akárhány tétel veszi át.'),
-      fld('Forrás tétel (ha fel van véve)', forrasSel, 'Ha maga a forráskiadvány is szerepel az adatbázisban, itt kösd hozzá: a MARC-ban 787-es kapcsolat lesz belőle.'),
+      fld('Forrás az adatbázisból (periodika, szám, kötet, cikk)', forrasSel, 'Ha a forrás – lap, annak egy száma, kötet vagy cikk – tételként szerepel az adatbázisban, itt válaszd ki (sorszám vagy cím beírásával). A MARC-ban 787-es kapcsolat lesz belőle.'),
+      fld('Forrás, ha nincs tételként felvéve (hírügynökség, kiadó, személy, mű)', entPicker({ value: a.forras_entitas_id, tipusok: ['testulet', 'mu', 'szemely'], placeholder: 'pl. DPA, Reuter…', onChange: id => { a.forras_entitas_id = id; S.dirty = true; } }), 'Entitásként megadott forrás – pl. hírügynökség, amelynek anyagai nem tételként szerepelnek. A hálóban egy pontként jelenik meg, akárhány tétel veszi át.'),
       fld('Forrás pontos megjelölése', txt(a, 'forras_leiras', 'pl. DPA, 1986. március 4.')),
       fld('A forrás dátuma', edtfMezo(a, 'forras_datum_edtf', 'forras_datum_kezdet', 'forras_datum_veg'), 'EDTF: 1986-03-04, 1985-12, 1979-08-27/1979-09-10'),
       fld('Útvonal', sel(a, 'utvonal_tipus', 'utvonal_tipus')),
@@ -1950,7 +1963,7 @@ function viewSugo(app) {
     resz('terjedes', 'Szövegterjedés: mű, átvétel, útvonal',
       p('A térképes és hálózati elemzéshez három dolgot rögzítünk (a Részletek → Átvétel blokkban, illetve a műnél a rövid űrlapon):'),
       ul([b('Mű'), ': ha ugyanannak a szövegnek több kiadása, fordítása vagy újraközlése van (pl. Kopácsi visszaemlékezésének három lengyel szamizdatkiadása), mindegyik tétel ugyanahhoz a műhöz tartozik. Ez az IFLA könyvtári referenciamodelljének mű–kiadás megkülönböztetése (Riva–Le Bœuf–Žumer 2017). A MARC-ban egységesített címként (130/240) jelenik meg.'],
-        [b('Forrás'), ': honnan vette át a tétel a szöveget. Ha lehet, entitásként (hírügynökség, lap, kiadó – pl. DPA, Tygodnik Mazowsze), dátummal; ha a forráskiadvány maga is fel van véve, „Forrás tétel”-ként. A pontos megjelölés (szám, oldal) szövegesen mellé írható.'],
+        [b('Forrás'), ': honnan vette át a tétel a szöveget. Ha a forrás – periodika, annak egy száma, kötet vagy cikk – tételként szerepel az adatbázisban, a „Forrás az adatbázisból” mezőben válaszd ki (sorszám vagy cím beírásával). Ha nem (pl. hírügynökség: DPA, Reuter), entitásként add meg, dátummal. A pontos megjelölés (szám, oldal) szövegesen mellé írható.'],
         [b('Útvonal-állomások'), ': a szöveg útja a forrástól a tételig, sorrendben – hely és/vagy közvetítő (pl. München, Ujváry „GRIFF” Verlag), dátummal és bizonyossággal. Ebből rajzolhatók ki az ívek a térképen.'],
         [b('Útvonal típusa'), ': közvetlen, nyugati kitérő, harmadik ország, ismeretlen (Kind-Kovács 2014 a tamizdat „nyugati kitérőjéről”).'],
         [b('Több forrás'), ': egy tételhez tetszőleges számú forrás rendelhető (Forrás 1, Forrás 2 …, a „+ Forrás” gombbal). Lehet csak alapforrás, két alapforrás, két közvetítő forrás vagy alapforrás és közvetítő forrás együtt. Minden forrásnak saját átvételtípusa, útvonala, közvetítője és indoklása van.'],
