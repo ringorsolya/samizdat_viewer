@@ -1030,6 +1030,7 @@ function drawTetelForm() {
     t.id && t.biblio_szint === 's' ? h('button', { class: 'btn sm', onclick: () => ujTetel({ szulo_id: t.id, biblio_szint: 'b', sorszam: kovSorszam(t.id, 'b'), _autoSorszam: true }) }, '+ Új szám') : null,
     t.id ? h('button', { class: 'btn sm', onclick: () => marcElonezet(t.id) }, 'MARC') : null,
     t.id ? h('button', { class: 'btn sm', onclick: () => ujKerdes('szd_tetel', t.id) }, 'Kérdés' + (nyitottKerdes.length ? ` (${nyitottKerdes.length})` : '')) : null,
+    t.id ? h('button', { class: 'btn sm', onclick: osszevonTetelDialog, title: 'Egy másik, ugyanezt a kiadványt leíró tétel beolvasztása ebbe' }, 'Összevonás…') : null,
     t.id ? h('button', { class: 'btn sm danger', onclick: torolTetel }, 'Törlés') : null));
   if (nyitottKerdes.length) page.append(h('div', { class: 'warnbox', style: 'margin-bottom:10px' }, h('b', {}, 'Ellenőrzendő: '), nyitottKerdes.map(q => q.kerdes).join(' · ')));
 
@@ -1155,7 +1156,7 @@ function blokkAtv(F) {
     a.allomasok ||= [];
     const forrasSel = h('select', { onchange: e => { a.forras_tetel_id = e.target.value ? +e.target.value : null; S.dirty = true; } },
       h('option', { value: '' }, '— nincs tételként felvéve —'),
-      ...[...S.tetel.values()].filter(x => x.id !== F.t.id && x.biblio_szint !== 'b').sort((x, y) => x.sorszam.localeCompare(y.sorszam, 'hu', { numeric: true }))
+      ...[...S.tetel.values()].filter(x => x.id !== F.t.id).sort((x, y) => x.sorszam.localeCompare(y.sorszam, 'hu', { numeric: true }))
         .map(x => h('option', { value: x.id, selected: x.id === a.forras_tetel_id }, `${x.sorszam} · ${tetelCimke(x)}`)));
     const allW = h('div', { style: 'grid-column:1/-1' }, h('div', { class: 'sub', style: 'margin:4px 0' }, 'Útvonal állomásai (honnan hová jutott a szöveg) – a térképhez'),
       ...a.allomasok.map((x, j) => h('div', { class: 'reprow', style: 'grid-template-columns:24px 1.4fr 1.4fr 1fr 1fr 1.2fr auto;background:var(--panel)' },
@@ -1261,6 +1262,22 @@ async function torolTetel() {
   const { error } = await sb.from('szd_tetel').delete().eq('id', t.id);
   if (error) return toast(error.code === '23503' ? 'Nem törölhető: más tétel hivatkozik rá (pl. a cikkei).' : hibaSzoveg(error), true);
   S.tetel.delete(t.id); S.form = null; S.selTetel = null; S.dirty = false; toast('Törölve.'); render();
+}
+async function osszevonTetelDialog() {
+  if (S.dirty && !(await confirmBox('Mentetlen változás', 'Az űrlapon mentetlen módosítás van. Összevonás előtt mentsd el, különben elvész.', 'Folytatom mentés nélkül'))) return;
+  const t = S.form.t;
+  const jeloltek = [...S.tetel.values()].filter(x => x.id !== t.id && x.biblio_szint === t.biblio_szint)
+    .sort((x, y) => x.sorszam.localeCompare(y.sorszam, 'hu', { numeric: true }));
+  const valaszto = h('select', {}, h('option', { value: '' }, '— válassz tételt —'),
+    ...jeloltek.map(x => h('option', { value: x.id }, `${x.sorszam} · ${tetelCimke(x)}`)));
+  const ok = await modal('Tételek összevonása', h('div', {},
+    h('p', {}, `Ez a tétel marad meg: „${t.sorszam} · ${tetelCimke(t)}”.`),
+    h('p', {}, 'A kiválasztott tétel számai/cikkei, közreműködői, kulcsszavai, forrásai, példányai, digitális változatai és ellenőrzendő kérdései ide kerülnek; az itt üres mezők az ő adataiból töltődnek ki; sorszáma és címe a megjegyzésbe kerül; végül törlődik (a Napló megőrzi). Csak azonos szintű tételek vonhatók össze.'),
+    valaszto), [{ l: 'Mégse', v: false }, { l: 'Összevonás', v: true, pri: true }]);
+  if (!ok || !valaszto.value) return;
+  const { error } = await sb.rpc('szd_tetel_osszevon', { p_marad: t.id, p_megszunik: +valaszto.value });
+  if (error) return toast(hibaSzoveg(error), true);
+  S.dirty = false; await loadTetelLista(); await loadEll(); toast('Összevonva.'); megnyitTetel(t.id, true);
 }
 async function ujKerdes(tabla, rekord_id) {
   const ta = h('textarea', { placeholder: 'Mit kell ellenőrizni?' });
